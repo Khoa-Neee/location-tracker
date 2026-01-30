@@ -148,7 +148,8 @@
         let positionHistory = [];  // Array of {lat, lng, time}
         let pathPolyline = null;   // Leaflet polyline for trail
         let lastAlertedPosition = null;  // Last position when alert was shown
-        const MOVEMENT_THRESHOLD = 1;   // Meters - trigger alert if moved more than this
+        let currentAccuracy = 100;  // Current device accuracy in meters
+        const DEFAULT_THRESHOLD = 25;   // Default threshold if no accuracy available
         const MAX_HISTORY = 50;    // Keep last 50 positions
 
         // Check if we're resuming from a refresh
@@ -253,7 +254,10 @@
                 lng
             );
 
-            if (distance >= MOVEMENT_THRESHOLD) {
+            // Dynamic threshold based on accuracy
+            const threshold = currentAccuracy > 0 ? currentAccuracy / 4 : DEFAULT_THRESHOLD;
+
+            if (distance >= threshold) {
                 // Show alert
                 const alertEl = document.getElementById('movement-alert');
                 const distanceText = document.getElementById('movement-distance');
@@ -308,10 +312,11 @@
             document.getElementById('map-location').textContent = device.city || 'Không xác định';
             document.getElementById('map-time').textContent = 'Cập nhật: ' + formatTime(device.updated_at);
 
-            // Show accuracy if available
+            // Show accuracy if available and update current accuracy for threshold
             if (device.accuracy) {
                 document.getElementById('accuracy-item').style.display = 'flex';
-                document.getElementById('map-accuracy').textContent = `Độ chính xác: ±${device.accuracy}m`;
+                document.getElementById('map-accuracy').textContent = `Độ chính xác: ±${device.accuracy}m (ngưỡng: ${Math.round(device.accuracy / 4)}m)`;
+                currentAccuracy = device.accuracy;
             }
 
             // Only update map if we have valid coordinates

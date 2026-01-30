@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Theo dõi thiết bị - Location Tracker</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+
+<body>
+    <div class="container track-page">
+        <a href="index.html" class="back-link">← Trang chủ</a>
+
+        <!-- Step 1: Enter code -->
+        <div id="step-code" class="step-container">
+            <div class="step-header">
+                <div class="step-icon track-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="10" />
+                        <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+                    </svg>
+                </div>
+                <h1>Theo dõi thiết bị</h1>
+                <p>Nhập mã code 6 số để xem vị trí</p>
+            </div>
+
+            <form id="code-form" class="form-group">
+                <div class="input-wrapper">
+                    <input type="text" id="track-code" placeholder="Nhập mã 6 số" required maxlength="6"
+                        pattern="[0-9]{6}" inputmode="numeric">
+                </div>
+                <button type="submit" class="btn btn-primary">
+                    <span>Theo dõi</span>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="11" cy="11" r="8" />
+                        <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                    </svg>
+                </button>
+            </form>
+
+            <div id="code-error" class="error-message hidden"></div>
+        </div>
+
+        <!-- Step 2: Show map -->
+        <div id="step-map" class="step-container hidden">
+            <div class="map-header">
+                <div class="device-tracking-info">
+                    <div class="status-badge active">
+                        <span class="pulse"></span>
+                        Đang theo dõi
+                    </div>
+                    <div class="tracking-details">
+                        <span class="device-label">Thiết bị:</span>
+                        <span id="tracked-name" class="tracked-name"></span>
+                    </div>
+                </div>
+                <button id="stop-tracking" class="btn btn-outline">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="18" y1="6" x2="6" y2="18" />
+                        <line x1="6" y1="6" x2="18" y2="18" />
+                    </svg>
+                    Dừng
+                </button>
+            </div>
+
+            <div class="map-container" id="map-container">
+                <div id="map"></div>
+                <button id="fullscreen-btn" class="map-fullscreen-btn" title="Phóng to bản đồ">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="15 3 21 3 21 9"></polyline>
+                        <polyline points="9 21 3 21 3 15"></polyline>
+                        <line x1="21" y1="3" x2="14" y2="10"></line>
+                        <line x1="3" y1="21" x2="10" y2="14"></line>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="map-info-panel">
+                <div class="info-item">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                        <circle cx="12" cy="10" r="3" />
+                    </svg>
+                    <span id="map-location">Đang tải...</span>
+                </div>
+                <div class="info-item">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="10" />
+                        <polyline points="12 6 12 12 16 14" />
+                    </svg>
+                    <span id="map-time">--</span>
+                </div>
+                <div class="info-item" id="accuracy-item" style="display: none;">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="10" />
+                        <circle cx="12" cy="12" r="6" />
+                        <circle cx="12" cy="12" r="2" />
+                    </svg>
+                    <span id="map-accuracy">--</span>
+                </div>
+            </div>
+
+            <div id="offline-warning" class="warning-box warning-error hidden">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="15" y1="9" x2="9" y2="15" />
+                    <line x1="9" y1="9" x2="15" y2="15" />
+                </svg>
+                <span>Thiết bị đã ngắt kết nối hoặc ngừng chia sẻ</span>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+        const SUPABASE_URL = 'https://zcccqibkjamttvubefhe.supabase.co';
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpjY2NxaWJramFtdHR2dWJlZmhlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk3Mzk4NjUsImV4cCI6MjA4NTMxNTg2NX0.gGjnEho27x2Mx7vK6S7ZDldA5Vn4BJny7Bn8JNJqq9k';
+
+        const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        let map = null;
+        let marker = null;
+        let trackingCode = null;
+        let updateInterval = null;
+        let subscription = null;
+        let isFullscreen = false;
+
+        // Check if we're resuming from a refresh
+        const savedTrackingSession = sessionStorage.getItem('trackingSession_track');
+        if (savedTrackingSession) {
+            const session = JSON.parse(savedTrackingSession);
+            trackingCode = session.code;
+            console.log('Resuming tracking session:', session);
+        }
+
+        // Get device by code
+        async function getDeviceByCode(code) {
+            const { data, error } = await supabaseClient
+                .from('locations')
+                .select('*')
+                .eq('code', code)
+                .single();
+
+            if (error) return null;
+            return data;
+        }
+
+        // Initialize map
+        function initMap(lat, lng) {
+            if (map) return;
+
+            map = L.map('map').setView([lat, lng], 15);
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap'
+            }).addTo(map);
+
+            // Custom marker icon
+            const customIcon = L.divIcon({
+                className: 'custom-marker',
+                html: `<div class="marker-pin">
+                    <svg viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
+                    </svg>
+                </div>`,
+                iconSize: [40, 40],
+                iconAnchor: [20, 40]
+            });
+
+            marker = L.marker([lat, lng], { icon: customIcon }).addTo(map);
+        }
+
+        // Update marker position
+        function updateMarker(lat, lng) {
+            if (!map || !marker) return;
+            marker.setLatLng([lat, lng]);
+            map.panTo([lat, lng]);
+        }
+
+        // Format time
+        function formatTime(dateString) {
+            const date = new Date(dateString);
+            return date.toLocaleTimeString('vi-VN');
+        }
+
+        // Update UI with device data
+        function updateUI(device) {
+            document.getElementById('tracked-name').textContent = device.name;
+            document.getElementById('map-location').textContent = device.city || 'Không xác định';
+            document.getElementById('map-time').textContent = 'Cập nhật: ' + formatTime(device.updated_at);
+
+            // Show accuracy if available
+            if (device.accuracy) {
+                document.getElementById('accuracy-item').style.display = 'flex';
+                document.getElementById('map-accuracy').textContent = `Độ chính xác: ±${device.accuracy}m`;
+            }
+
+            // Only update map if we have valid coordinates
+            const lat = parseFloat(device.latitude);
+            const lng = parseFloat(device.longitude);
+
+            if (!isNaN(lat) && !isNaN(lng) && lat !== 0 && lng !== 0) {
+                if (map) {
+                    updateMarker(lat, lng);
+                } else {
+                    initMap(lat, lng);
+                }
+            } else {
+                document.getElementById('map-location').textContent = 'Vị trí chưa xác định được';
+            }
+
+            document.getElementById('offline-warning').classList.add('hidden');
+        }
+
+        // Show offline warning
+        function showOffline() {
+            document.getElementById('offline-warning').classList.remove('hidden');
+            if (updateInterval) {
+                clearInterval(updateInterval);
+                updateInterval = null;
+            }
+        }
+
+        // Start tracking
+        async function startTracking(code) {
+            trackingCode = code;
+
+            // Initial fetch
+            const device = await getDeviceByCode(code);
+            if (!device) {
+                showOffline();
+                return;
+            }
+
+            updateUI(device);
+
+            // Subscribe to real-time updates
+            subscription = supabaseClient
+                .channel('location-updates')
+                .on('postgres_changes', {
+                    event: '*',
+                    schema: 'public',
+                    table: 'locations',
+                    filter: `code=eq.${code}`
+                }, (payload) => {
+                    if (payload.eventType === 'DELETE') {
+                        showOffline();
+                    } else if (payload.new) {
+                        updateUI(payload.new);
+                    }
+                })
+                .subscribe();
+
+            // Also poll every 5 seconds as backup
+            updateInterval = setInterval(async () => {
+                const device = await getDeviceByCode(code);
+                if (!device) {
+                    showOffline();
+                } else {
+                    updateUI(device);
+                }
+            }, 5000);
+        }
+
+        // Stop tracking
+        function stopTracking() {
+            if (updateInterval) clearInterval(updateInterval);
+            if (subscription) {
+                supabaseClient.removeChannel(subscription);
+            }
+            window.location.href = 'index.html';
+        }
+
+        // Form submission
+        document.getElementById('code-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const codeInput = document.getElementById('track-code');
+            const errorEl = document.getElementById('code-error');
+            const submitBtn = e.target.querySelector('button');
+            const code = codeInput.value.trim();
+
+            if (!code || code.length !== 6) return;
+
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<span>Đang tìm...</span>';
+            errorEl.classList.add('hidden');
+
+            try {
+                const device = await getDeviceByCode(code);
+
+                if (!device) {
+                    errorEl.textContent = 'Không tìm thấy thiết bị với mã này. Vui lòng kiểm tra lại.';
+                    errorEl.classList.remove('hidden');
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = '<span>Theo dõi</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>';
+                    return;
+                }
+
+                // Save session for resume on refresh
+                sessionStorage.setItem('trackingSession_track', JSON.stringify({ code: code }));
+
+                // Show map
+                document.getElementById('step-code').classList.add('hidden');
+                document.getElementById('step-map').classList.remove('hidden');
+
+                // Start tracking
+                await startTracking(code);
+
+            } catch (error) {
+                errorEl.textContent = 'Có lỗi xảy ra: ' + error.message;
+                errorEl.classList.remove('hidden');
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<span>Theo dõi</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>';
+            }
+        });
+
+        // Stop tracking button
+        document.getElementById('stop-tracking').addEventListener('click', () => {
+            sessionStorage.removeItem('trackingSession_track');
+            stopTracking();
+        });
+
+        // Fullscreen toggle
+        document.getElementById('fullscreen-btn').addEventListener('click', () => {
+            const container = document.getElementById('map-container');
+            const btn = document.getElementById('fullscreen-btn');
+
+            isFullscreen = !isFullscreen;
+            container.classList.toggle('fullscreen', isFullscreen);
+
+            // Update button icon
+            if (isFullscreen) {
+                btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="4 14 10 14 10 20"></polyline>
+                    <polyline points="20 10 14 10 14 4"></polyline>
+                    <line x1="14" y1="10" x2="21" y2="3"></line>
+                    <line x1="3" y1="21" x2="10" y2="14"></line>
+                </svg>`;
+                btn.title = 'Thu nhỏ bản đồ';
+            } else {
+                btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="15 3 21 3 21 9"></polyline>
+                    <polyline points="9 21 3 21 3 15"></polyline>
+                    <line x1="21" y1="3" x2="14" y2="10"></line>
+                    <line x1="3" y1="21" x2="10" y2="14"></line>
+                </svg>`;
+                btn.title = 'Phóng to bản đồ';
+            }
+
+            // Invalidate map size so it redraws correctly
+            if (map) {
+                setTimeout(() => map.invalidateSize(), 100);
+            }
+        });
+
+        // ESC key to exit fullscreen
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && isFullscreen) {
+                document.getElementById('fullscreen-btn').click();
+            }
+        });
+
+        // Auto-resume tracking session on page load
+        async function resumeTrackingSession() {
+            if (!trackingCode) return;
+
+            console.log('Resuming tracking for code:', trackingCode);
+
+            const device = await getDeviceByCode(trackingCode);
+            if (!device) {
+                console.log('Device not found, clearing session');
+                sessionStorage.removeItem('trackingSession_track');
+                trackingCode = null;
+                return;
+            }
+
+            // Show map
+            document.getElementById('step-code').classList.add('hidden');
+            document.getElementById('step-map').classList.remove('hidden');
+
+            // Start tracking
+            await startTracking(trackingCode);
+        }
+
+        // Resume on page load if saved session exists
+        if (savedTrackingSession) {
+            resumeTrackingSession();
+        }
+    </script>
+</body>
+
+</html>

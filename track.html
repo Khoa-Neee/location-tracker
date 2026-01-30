@@ -111,6 +111,21 @@
                 </svg>
                 <span>Thiết bị đã ngắt kết nối hoặc ngừng chia sẻ</span>
             </div>
+
+            <!-- Movement Alert -->
+            <div id="movement-alert" class="warning-box movement-alert hidden">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path
+                        d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                    <line x1="12" y1="9" x2="12" y2="13" />
+                    <line x1="12" y1="17" x2="12.01" y2="17" />
+                </svg>
+                <div class="alert-content">
+                    <strong>⚠️ Thiết bị đang di chuyển!</strong>
+                    <span id="movement-distance">Đã di chuyển: --</span>
+                </div>
+                <button id="dismiss-alert" class="dismiss-btn">✕</button>
+            </div>
         </div>
     </div>
 
@@ -128,6 +143,13 @@
         let updateInterval = null;
         let subscription = null;
         let isFullscreen = false;
+
+        // Movement tracking
+        let positionHistory = [];  // Array of {lat, lng, time}
+        let pathPolyline = null;   // Leaflet polyline for trail
+        let lastAlertedPosition = null;  // Last position when alert was shown
+        const MOVEMENT_THRESHOLD = 1;   // Meters - trigger alert if moved more than this
+        const MAX_HISTORY = 50;    // Keep last 50 positions
 
         // Check if we're resuming from a refresh
         const savedTrackingSession = sessionStorage.getItem('trackingSession_track');
@@ -187,6 +209,99 @@
             return date.toLocaleTimeString('vi-VN');
         }
 
+        // Calculate distance between two points using Haversine formula (in meters)
+        function calculateDistance(lat1, lng1, lat2, lng2) {
+            const R = 6371000; // Earth radius in meters
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLng = (lng2 - lng1) * Math.PI / 180;
+            const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLng / 2) * Math.sin(dLng / 2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            return R * c;
+        }
+
+        // Update path polyline on map
+        function updatePathPolyline() {
+            if (!map || positionHistory.length < 2) return;
+
+            const points = positionHistory.map(p => [p.lat, p.lng]);
+
+            if (pathPolyline) {
+                pathPolyline.setLatLngs(points);
+            } else {
+                pathPolyline = L.polyline(points, {
+                    color: '#6366f1',
+                    weight: 4,
+                    opacity: 0.7,
+                    dashArray: '10, 5'
+                }).addTo(map);
+            }
+        }
+
+        // Check movement and show alert
+        function checkMovement(lat, lng) {
+            if (!lastAlertedPosition) {
+                lastAlertedPosition = { lat, lng };
+                return;
+            }
+
+            const distance = calculateDistance(
+                lastAlertedPosition.lat,
+                lastAlertedPosition.lng,
+                lat,
+                lng
+            );
+
+            if (distance >= MOVEMENT_THRESHOLD) {
+                // Show alert
+                const alertEl = document.getElementById('movement-alert');
+                const distanceText = document.getElementById('movement-distance');
+
+                alertEl.classList.remove('hidden');
+
+                // Format distance
+                let distanceStr;
+                if (distance >= 1000) {
+                    distanceStr = `${(distance / 1000).toFixed(2)} km`;
+                } else {
+                    distanceStr = `${Math.round(distance)} m`;
+                }
+                distanceText.textContent = `Đã di chuyển: ${distanceStr}`;
+
+                // Play notification sound (optional - browser may block)
+                try {
+                    const audio = new Audio('data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNjVgodDbq2EcBj+a2teleF5Oi8W8pJNNLT9tttPcuZN2S0lxm9TYqpB3VF2PuczYs4t0Z3yKvNPbtolfWn+dxt7Vr4thWn6fyt3WrYpcY4CqztjUqYRXX4S1z9LQoX1RZpK+0M7If0VjnMXS0Ml+PmKZxNPPyoQ9Z6TM0M3GfDRmmczU0MqCN2imzNDNxnw0Z53M1NDKgjdopszQzcZ8NGedztTRy4M4aKXM0M3GfDRanszN0MqEOWqizM3NxnwyVJnLzM/Jgzpop8rMy8R8M1aZycrLxYI4ZqTIycrGgDdbncjIyMZ/NmGgxcXGxHk1YKLExMTCeThfosPDwsF4OGGhw8PDwXk4YKHDw8HBeThhosLCwsB5OGGiwsPCwHk4YaHCwsK/eThfosPCwb94OWGhwsLBv3g4X6HDwsG/dzphoMLBwL53OWCgwMHAvXg6XqDAwL+8dzxfn8C/vrt3Pl+fvr66t3c+Xp+9vbmzdz9enry7t7J2QF+dvLq1sXZBYJ28ubOvdkNinrq4sa50RGWetbOsbnVIaJ2yrqprdklrn7Crp2l0THGjrqejZ3RRdairpGRycVd9q6mhXm5rXIOspZ5ab2dgiqyjmVZqYWaQrqSWUWVbap+xpZBLXlRynralk0dWTX2qtp+LP0pGkLq2m4k6QDuevLeWhjU5Mq3EtZODMTMqucqyk4AwLiXFz7GMfy0rJNDVsIl9KyUk2dqvhn0oIyPi3q2FfCgiI+rhrYV7JyEi8OKshHsmICHz5KyDeyQfIfXlrIF6Ix8h+OasgHojHiD66KuBeiIcIPvpq4B6IR0g/OqrgXshGyD86quBeyAaHf/qrIF7Hxof/+usgXsfGR3/7KyBex4YHP/srIF7Hhcc/+2sgXseFxv/7a2Aex4WGv/uroB7HhYZ/++ugHseFRj/8K5/ex0UF//xrn96HRUW//Kufnkb');
+                    audio.volume = 0.3;
+                    audio.play().catch(() => { });
+                } catch (e) { }
+
+                // Update last alerted position
+                lastAlertedPosition = { lat, lng };
+
+                console.log(`Movement detected! Distance: ${distanceStr}`);
+            }
+        }
+
+        // Add position to history
+        function addToHistory(lat, lng) {
+            const now = new Date();
+
+            // Add new position
+            positionHistory.push({ lat, lng, time: now });
+
+            // Keep only last MAX_HISTORY positions
+            if (positionHistory.length > MAX_HISTORY) {
+                positionHistory.shift();
+            }
+
+            // Update polyline
+            updatePathPolyline();
+
+            // Check for movement
+            checkMovement(lat, lng);
+        }
+
         // Update UI with device data
         function updateUI(device) {
             document.getElementById('tracked-name').textContent = device.name;
@@ -209,6 +324,9 @@
                 } else {
                     initMap(lat, lng);
                 }
+
+                // Add position to history for trail and movement detection
+                addToHistory(lat, lng);
             } else {
                 document.getElementById('map-location').textContent = 'Vị trí chưa xác định được';
             }
@@ -391,6 +509,11 @@
         if (savedTrackingSession) {
             resumeTrackingSession();
         }
+
+        // Dismiss movement alert
+        document.getElementById('dismiss-alert').addEventListener('click', () => {
+            document.getElementById('movement-alert').classList.add('hidden');
+        });
     </script>
 </body>
 

@@ -553,6 +553,61 @@ footer {
     color: #fca5a5;
 }
 
+/* Movement Alert */
+.movement-alert {
+    background: linear-gradient(135deg, rgba(239, 68, 68, 0.15), rgba(245, 158, 11, 0.15));
+    border: 2px solid rgba(239, 68, 68, 0.5);
+    color: #fca5a5;
+    position: relative;
+    animation: alertPulse 2s infinite;
+}
+
+.movement-alert svg {
+    color: #ef4444;
+}
+
+.movement-alert .alert-content {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1;
+}
+
+.movement-alert .alert-content strong {
+    color: #fca5a5;
+    font-size: 14px;
+}
+
+.movement-alert .alert-content span {
+    color: #fdba74;
+    font-size: 12px;
+}
+
+.dismiss-btn {
+    background: transparent;
+    border: none;
+    color: #fca5a5;
+    cursor: pointer;
+    font-size: 18px;
+    padding: 4px 8px;
+    border-radius: 4px;
+    transition: all 0.2s;
+}
+
+.dismiss-btn:hover {
+    background: rgba(239, 68, 68, 0.2);
+    color: white;
+}
+
+@keyframes alertPulse {
+    0%, 100% {
+        box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4);
+    }
+    50% {
+        box-shadow: 0 0 20px 5px rgba(239, 68, 68, 0.2);
+    }
+}
+
 /* ===== Map Page ===== */
 .track-page .step-container {
     gap: 16px;
